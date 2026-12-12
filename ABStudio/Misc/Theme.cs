@@ -158,9 +158,10 @@ namespace ABStudio.Misc
 
                 if (control is TextBox)
                 {
-                    control.BorderStyle = BorderStyle.FixedSingle;
-                    control.BackColor = InputBack;
-                    control.ForeColor = Text;
+                    TextBox textBox = (TextBox)control;
+                    textBox.BorderStyle = BorderStyle.FixedSingle;
+                    textBox.BackColor = InputBack;
+                    textBox.ForeColor = Text;
                     return;
                 }
 
@@ -172,9 +173,10 @@ namespace ABStudio.Misc
 
                 if (control is NumericUpDown)
                 {
-                    control.BorderStyle = BorderStyle.FixedSingle;
-                    control.BackColor = InputBack;
-                    control.ForeColor = Text;
+                    NumericUpDown upDown = (NumericUpDown)control;
+                    upDown.BorderStyle = BorderStyle.FixedSingle;
+                    upDown.BackColor = InputBack;
+                    upDown.ForeColor = Text;
                     return;
                 }
 
