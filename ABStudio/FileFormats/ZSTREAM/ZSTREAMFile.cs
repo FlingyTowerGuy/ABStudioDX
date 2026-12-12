@@ -501,7 +501,8 @@ namespace ABStudio.FileFormats.ZSTREAM
                 else return false;
             }
 
-            string[] formats = new string[] { "RGBA4444", "RGBA8888", "RGB565" };
+            // RGBA8888 is the only lossless option, so it comes first.
+            string[] formats = new string[] { "RGBA8888", "RGBA4444", "RGB565" };
             using (MCQAskForm mcqAskForm = new MCQAskForm(formats, "JSON image format"))
             {
                 if (mcqAskForm.ShowDialog() == DialogResult.OK)

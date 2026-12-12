@@ -139,6 +139,44 @@ namespace ABStudio.FileFormats.PVR
             return val;
         }
 
+        /// <summary>
+        /// Tells whether a format string such as "r8g8b8a8" describes uncompressed channels.
+        /// Compressed formats use strings such as "pvrtc4".
+        /// </summary>
+        private static bool IsUncompressedFormat(string formatStr)
+        {
+            if (formatStr == null || formatStr.Length != 8)
+                return false;
+
+            for (int i = 0; i < formatStr.Length; i += 2)
+            {
+                char c = formatStr[i];
+
+                if (c != 'r' && c != 'g' && c != 'b' && c != 'a' && c != 'l' && c != 'x' && c != '\0')
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Tells whether a format uses fewer than eight bits per channel, such as
+        /// RGBA4444 or RGB565. These formats show colour banding without dithering.
+        /// </summary>
+        private static bool UsesShortChannels(string formatStr)
+        {
+            if (!IsUncompressedFormat(formatStr))
+                return false;
+
+            for (int i = 1; i < formatStr.Length; i += 2)
+            {
+                if (formatStr[i] >= '1' && formatStr[i] < '8')
+                    return true;
+            }
+
+            return false;
+        }
+
         public void TranscodeTex(string format) => TranscodeTex(FormatStringToULong(format));
         public void TranscodeTex(ulong format)
         {
@@ -174,8 +212,17 @@ namespace ABStudio.FileFormats.PVR
             options.ChannelType2 = PVRTexLibVariableType.PVRTLVT_UnsignedByteNorm;
             options.ChannelType3 = PVRTexLibVariableType.PVRTLVT_UnsignedByteNorm;
             options.Colourspace = PVRTexLibColourSpace.PVRTLCS_Linear;
-            options.Quality = PVRTexLibCompressorQuality.PVRTLCQ_PVRTCNormal;
-            options.DoDither = false;
+
+            // Keep the saved image as close to the source as possible: compressed
+            // formats use the high quality encoder, and 16-bit formats are dithered
+            // so that they do not show colour banding.
+            string formatStr = FormatULongToString(format);
+            bool uncompressed = IsUncompressedFormat(formatStr);
+
+            options.Quality = uncompressed
+                ? PVRTexLibCompressorQuality.PVRTLCQ_PVRTCNormal
+                : PVRTexLibCompressorQuality.PVRTLCQ_PVRTCHigh;
+            options.DoDither = UsesShortChannels(formatStr);
             options.MaxRange = 1.0f;
             options.MaxThreads = 0u;
 

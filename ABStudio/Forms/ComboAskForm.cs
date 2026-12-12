@@ -39,6 +39,8 @@ namespace ABStudio.Forms
 
             this.Width = winSize;
             okButton.Location = new Point(winSize / 2 - okButton.Width / 2, okButton.Location.Y);
+
+            ABStudio.Misc.Theme.Apply(this);
         }
     }
 }

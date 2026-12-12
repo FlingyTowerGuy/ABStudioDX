@@ -34,6 +34,11 @@ namespace ABStudio.Forms
         private bool legacyPVR = false;
         private string pvrFormat = "";
 
+        // Set while the panel writes sprite values into the controls. It keeps the
+        // ValueChanged handlers from writing those values back into the sprite.
+        private bool refreshingLocalSprite = false;
+        private ToolStripMenuItem darkModeMenuItem;
+
         #region Extensions management
 
         private static readonly string[] supportedPicExt = new string[] { "pvr", "png", "jpg", "gif", "bmp", "tiff" };
@@ -71,6 +76,10 @@ namespace ABStudio.Forms
         {
             InitializeComponent();
 
+            AddThemeMenu();
+            Theme.Apply(this);
+            Theme.Changed += Theme_Changed;
+
             originalPath = path;
             ChangeFile(file);
         }
@@ -86,6 +95,40 @@ namespace ABStudio.Forms
 
         private void SpritesheetEditor_Load(object sender, EventArgs e)
         {
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            Theme.Changed -= Theme_Changed;
+            base.OnFormClosed(e);
+        }
+
+        private void AddThemeMenu()
+        {
+            ToolStripMenuItem viewMenu = new ToolStripMenuItem("View");
+
+            darkModeMenuItem = new ToolStripMenuItem("Dark mode");
+            darkModeMenuItem.Checked = Theme.IsDark;
+            darkModeMenuItem.Click += darkModeMenuItem_Click;
+
+            viewMenu.DropDownItems.Add(darkModeMenuItem);
+
+            // Help stays as the last menu.
+            menuStrip1.Items.Insert(menuStrip1.Items.Count - 1, viewMenu);
+        }
+
+        private void darkModeMenuItem_Click(object sender, EventArgs e)
+        {
+            Theme.Toggle();
+        }
+
+        private void Theme_Changed(object sender, EventArgs e)
+        {
+            if (darkModeMenuItem != null)
+                darkModeMenuItem.Checked = Theme.IsDark;
+
+            if (spritesheetPictureBox != null)
+                spritesheetPictureBox.Invalidate();
         }
 
         private void SpritesheetEditor_KeyDown(object sender, KeyEventArgs e)
@@ -188,7 +231,8 @@ namespace ABStudio.Forms
 
                     while (!chosen)
                     {
-                        string[] formats = new string[] { "RGBA4444", "RGBA8888", "RGB565" };
+                        // RGBA8888 is the only lossless option, so it comes first.
+                        string[] formats = new string[] { "RGBA8888", "RGBA4444", "RGB565" };
                         using (MCQAskForm mcqAskForm = new MCQAskForm(formats, "PVR image format"))
                         {
                             if (mcqAskForm.ShowDialog() == DialogResult.OK)
@@ -237,7 +281,7 @@ namespace ABStudio.Forms
             }
             else
             {
-                spritesheet.Save(fname);
+                SaveImage(spritesheet, fname);
             }
 
             return true;
@@ -356,13 +400,19 @@ namespace ABStudio.Forms
 
         private void exportSpritesheetImageToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            if (spritesheet == null)
+                return;
+
             SaveFileDialog dialog;
             dialog = new SaveFileDialog();
-            dialog.Filter = GenerateSaveExtension(false);// "Portable Network Graphics|*.png|Joint Photographic Experts Group|*.jpg|Graphics Interchange Format|*.gif|Bitmap Image file|*.bmp|Tagged Image File Format|*.tiff|All files (*.*)|*.*";
+            dialog.Filter = GenerateSaveExtension(false);
             dialog.DefaultExt = supportedPicExt[1];
-            dialog.FileName = Path.GetFileNameWithoutExtension(originalPath) + "." + supportedPicExt[1];
+            dialog.AddExtension = true;
+            dialog.FilterIndex = 1;
+            // Leave the extension out, so the file gets the extension of the chosen format.
+            dialog.FileName = Path.GetFileNameWithoutExtension(originalPath);
             if (dialog.ShowDialog() == DialogResult.OK)
-                spritesheet.Save(dialog.FileName);
+                SaveImage(spritesheet, dialog.FileName);
         }
 
         private void exportCroppedSpritesheetToolStripMenuItem_Click(object sender, EventArgs e)
@@ -379,14 +429,15 @@ namespace ABStudio.Forms
                         if (sprite.rect.Width < 1 || sprite.rect.Height < 1)
                             continue;
 
-                        Bitmap bmp = new Bitmap(sprite.rect.Width, sprite.rect.Height);
-
-                        using (Graphics g = Graphics.FromImage(bmp))
+                        using (Bitmap bmp = new Bitmap(sprite.rect.Width, sprite.rect.Height))
                         {
-                            g.DrawImage(spritesheet, new Rectangle(0, 0, sprite.rect.Width, sprite.rect.Height), sprite.rect, GraphicsUnit.Pixel);
-                        }
+                            using (Graphics g = Graphics.FromImage(bmp))
+                            {
+                                g.DrawImage(spritesheet, new Rectangle(0, 0, sprite.rect.Width, sprite.rect.Height), sprite.rect, GraphicsUnit.Pixel);
+                            }
 
-                        bmp.Save(dialog.ResultPath + Path.DirectorySeparatorChar + sprite.name + "." + supportedPicExt[caf.ComboIndex+1]);
+                            SaveImage(bmp, dialog.ResultPath + Path.DirectorySeparatorChar + sprite.name + "." + supportedPicExt[caf.ComboIndex + 1]);
+                        }
                     }
                 }
             }
@@ -424,6 +475,42 @@ namespace ABStudio.Forms
         #endregion
 
         #region Reloading & Refreshing utility functions
+
+        /// <summary>
+        /// Saves a bitmap without losing quality: JPEG files get the highest
+        /// quality setting, and every other format keeps its lossless encoder.
+        /// </summary>
+        private static void SaveImage(Bitmap bmp, string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+
+            if (ext == ".jpg" || ext == ".jpeg")
+            {
+                System.Drawing.Imaging.ImageCodecInfo jpegCodec = null;
+
+                foreach (System.Drawing.Imaging.ImageCodecInfo codec in System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders())
+                {
+                    if (codec.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid)
+                    {
+                        jpegCodec = codec;
+                        break;
+                    }
+                }
+
+                if (jpegCodec != null)
+                {
+                    using (System.Drawing.Imaging.EncoderParameters parameters = new System.Drawing.Imaging.EncoderParameters(1))
+                    {
+                        parameters.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 95L);
+                        bmp.Save(path, jpegCodec, parameters);
+                    }
+
+                    return;
+                }
+            }
+
+            bmp.Save(path);
+        }
 
         private void ChangeFile(DATFile file)
         {
@@ -526,9 +613,18 @@ namespace ABStudio.Forms
             bool isSelected = SelectedObj != null;
             selectedSpriteGroupBox.Enabled = isSelected;
 
-            if (isSelected)
+            // Writing the values raises ValueChanged, which would write the values
+            // back into the sprite. This flag stops that round trip.
+            refreshingLocalSprite = true;
+            try
             {
+                if (!isSelected)
+                    return;
+
                 DATFile.SpriteData.Sprite sprite = SelectedSprite;
+                if (sprite == null)
+                    return;
+
                 spriteNameTextBox.Text = sprite.name;
                 spriteRectXNumUpDown.Value = sprite.rect.X;
                 spriteRectYNumUpDown.Value = sprite.rect.Y;
@@ -536,6 +632,10 @@ namespace ABStudio.Forms
                 spriteRectHNumUpDown.Value = sprite.rect.Height;
                 spriteOrigPtXNumUpDown.Value = sprite.orig.X;
                 spriteOrigPtYNumUpDown.Value = sprite.orig.Y;
+            }
+            finally
+            {
+                refreshingLocalSprite = false;
             }
         }
 
@@ -548,6 +648,26 @@ namespace ABStudio.Forms
         #endregion
 
         #region Image view panel triggers
+
+        /// <summary>
+        /// Returns the current scroll offset of the view as positive values.
+        /// </summary>
+        private Point GetViewScroll()
+        {
+            return imageViewPanel.AutoScrollPosition;
+        }
+
+        /// <summary>
+        /// Puts the view back where it was. Focus changes and disabled panels can
+        /// scroll the view to the top left, so it is restored after them.
+        /// </summary>
+        private void RestoreViewScroll(Point scroll)
+        {
+            if (scroll.X == 0 && scroll.Y == 0)
+                return;
+
+            imageViewPanel.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
+        }
 
         private void imageViewPanel_CTRLMouseWheel(object sender, MouseEventArgs e)
         {
@@ -640,32 +760,45 @@ namespace ABStudio.Forms
 
         private void spritesheetPictureBox_Click(object sender, EventArgs e)
         {
+            Point scroll = GetViewScroll();
+
             (sender as Control).Focus();
+
+            RestoreViewScroll(scroll);
         }
 
         private void spritesheetPictureBox_Paint(object sender, PaintEventArgs e)
         {
-            if(SelectedObj != null)
-            {
-                Point pt = spritesheetPictureBox.ConvertPicturePointToControlPoint(SelectedSprite.orig);
-                Point pt2 = spritesheetPictureBox.ConvertPicturePointToControlPoint(SelectedSprite.rect.Location);
-                e.Graphics.DrawRectangle(new Pen(Color.Red), new Rectangle(pt2.X + pt.X - 2, pt2.Y + pt.Y - 2, 5, 5));
-            }
+            if (SelectedObj == null || SelectedSprite == null)
+                return;
+
+            Point pt = spritesheetPictureBox.ConvertPicturePointToControlPoint(SelectedSprite.orig);
+            Point pt2 = spritesheetPictureBox.ConvertPicturePointToControlPoint(SelectedSprite.rect.Location);
+
+            using (Pen pen = new Pen(Theme.Accent))
+                e.Graphics.DrawRectangle(pen, new Rectangle(pt2.X + pt.X - 2, pt2.Y + pt.Y - 2, 5, 5));
         }
 
         private void spritesheetPictureBox_SelectedSRectChanged(object sender, EventArgs e)
         {
+            Point scroll = GetViewScroll();
+
             RefreshLocalSprite();
+
+            // Unselecting disables the properties panel, which must not move the view.
+            RestoreViewScroll(scroll);
         }
 
         private void spritesheetPictureBox_KeyPressDel(object sender, KeyEventArgs e)
         {
-            if (SelectedObj != null)
-            {
-                data.sprites.Remove(SelectedSprite);
-                spritesheetPictureBox.RemoveSRect(SelectedObj);
-                RefreshLocalSprite();
-            }
+            DATFile.SpriteData.Sprite sprite = SelectedSprite;
+
+            if (SelectedObj == null || sprite == null)
+                return;
+
+            data.sprites.Remove(sprite);
+            spritesheetPictureBox.RemoveSRect(SelectedObj);
+            RefreshLocalSprite();
         }
 
         #endregion
@@ -689,23 +822,35 @@ namespace ABStudio.Forms
         }
         private void spriteNameTextBox_TextChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.name = spriteNameTextBox.Text;
         }
 
         private void spriteRectXNumUpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.rect.X = (int)spriteRectXNumUpDown.Value;
             RefreshSelectedRect();
         }
 
         private void spriteRectYNumUpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.rect.Y = (int)spriteRectYNumUpDown.Value;
             RefreshSelectedRect();
         }
 
         private void spriteRectWNumUpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.rect.Width = (int)spriteRectWNumUpDown.Value;
             //spriteOrigPtXNumUpDown.Maximum = SelectedSprite.rect.Width - 1;
             RefreshSelectedRect();
@@ -713,6 +858,9 @@ namespace ABStudio.Forms
 
         private void spriteRectHNumUpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.rect.Height = (int)spriteRectHNumUpDown.Value;
             //spriteOrigPtYNumUpDown.Maximum = SelectedSprite.rect.Height - 1;
             RefreshSelectedRect();
@@ -720,12 +868,18 @@ namespace ABStudio.Forms
 
         private void spriteOrigPtXNumUpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.orig.X = (int)spriteOrigPtXNumUpDown.Value;
             RefreshSelectedRect();
         }
 
         private void spriteOrigPtYNumUpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (refreshingLocalSprite || SelectedSprite == null)
+                return;
+
             SelectedSprite.orig.Y = (int)spriteOrigPtYNumUpDown.Value;
             RefreshSelectedRect();
         }

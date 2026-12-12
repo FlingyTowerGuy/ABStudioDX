@@ -39,6 +39,8 @@ namespace ABStudio.Forms
             }
 
             this.Width = Math.Max(winSize, currX + 22);
+
+            ABStudio.Misc.Theme.Apply(this);
         }
 
         private void answerButton_Click(object sender, EventArgs e)

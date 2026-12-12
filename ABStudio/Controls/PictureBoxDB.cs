@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.Layout;
+using ABStudio.Misc;
 
 namespace ABStudio.Controls
 {
@@ -107,7 +108,9 @@ namespace ABStudio.Controls
 
         public object GetSRectLinkedObject(object srect)
         {
-            return (srect as SizableRect).LinkedObject;
+            SizableRect sizableRect = srect as SizableRect;
+
+            return (sizableRect == null) ? null : sizableRect.LinkedObject;
         }
 
         public void SetSRectLinkedObject(object srect, object linkedObject)
@@ -309,14 +312,16 @@ namespace ABStudio.Controls
 
             public void Draw(Graphics g, bool isSelected)
             {
-                Color col = isSelected ? Color.Red : Color.DarkGreen;
-                Pen pen = new Pen(col);
+                Color col = isSelected ? Theme.Selection : Theme.Rect;
 
-                g.DrawRectangle(pen, mPictureBox.ConvertPictureRectToControlRect(rect));
-
-                foreach (PosSizableRect pos in Enum.GetValues(typeof(PosSizableRect)))
+                using (Pen pen = new Pen(col, isSelected ? 2.0f : 1.0f))
                 {
-                    g.DrawRectangle(pen, GetRect(pos, true));
+                    g.DrawRectangle(pen, mPictureBox.ConvertPictureRectToControlRect(rect));
+
+                    foreach (PosSizableRect pos in Enum.GetValues(typeof(PosSizableRect)))
+                    {
+                        g.DrawRectangle(pen, GetRect(pos, true));
+                    }
                 }
             }
 

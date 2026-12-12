@@ -17,9 +17,38 @@ namespace ABStudio.Forms
 {
     public partial class Main : Form
     {
+        private ToolStripMenuItem darkModeMenuItem;
+
         public Main()
         {
             InitializeComponent();
+
+            AddThemeMenu();
+            Theme.Apply(this);
+            Theme.Changed += Theme_Changed;
+        }
+
+        private void AddThemeMenu()
+        {
+            ToolStripMenuItem viewMenu = new ToolStripMenuItem("View");
+
+            darkModeMenuItem = new ToolStripMenuItem("Dark mode");
+            darkModeMenuItem.Checked = Theme.IsDark;
+            darkModeMenuItem.Click += darkModeMenuItem_Click;
+
+            viewMenu.DropDownItems.Add(darkModeMenuItem);
+            menuStrip.Items.Add(viewMenu);
+        }
+
+        private void darkModeMenuItem_Click(object sender, EventArgs e)
+        {
+            Theme.Toggle();
+        }
+
+        private void Theme_Changed(object sender, EventArgs e)
+        {
+            if (darkModeMenuItem != null)
+                darkModeMenuItem.Checked = Theme.IsDark;
         }
 
 

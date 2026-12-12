@@ -35,6 +35,8 @@ namespace ABStudio.Forms
             questionNumUpDown.Minimum = minValue;
             questionNumUpDown.Maximum = maxValue;
             questionNumUpDown.Value = defaultValue;
+
+            ABStudio.Misc.Theme.Apply(this);
         }
     }
 }
